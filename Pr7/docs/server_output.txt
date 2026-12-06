@@ -1,0 +1,15 @@
+2026/12/04 20:26:36 [SERVER] Starting Media Processing gRPC service on :50051...
+2026/12/04 20:26:37 [INTERCEPTOR] Unary call Method=/media.MediaService/SubmitJob Client=127.0.0.1:42750 Auth=REJECTED Status=Unauthenticated Duration=3.676µs
+2026/12/04 20:26:37 [INTERCEPTOR] Unary call Method=/media.MediaService/SubmitJob Client=127.0.0.1:42750 Auth=REJECTED Status=Unauthenticated Duration=2.434µs
+2026/12/04 20:26:37 [STORAGE] Job registered: ID=b730ee0a-2ac3-487b-bb05-3e87371b05f6 Filename=input_video.mov TargetFormat=MEDIA_FORMAT_MP4 Status=QUEUED
+2026/12/04 20:26:37 [INTERCEPTOR] Unary call Method=/media.MediaService/SubmitJob Client=127.0.0.1:42750 Auth=SUCCESS Status=OK Duration=61.128µs
+2026/12/04 20:26:37 [STREAM] Client connected to track progress for JobID=b730ee0a-2ac3-487b-bb05-3e87371b05f6
+2026/12/04 20:26:37 [STREAM] JobID=b730ee0a-2ac3-487b-bb05-3e87371b05f6 -> Sent stage "Demuxing input stream" (25%)
+2026/12/04 20:26:38 [STREAM] JobID=b730ee0a-2ac3-487b-bb05-3e87371b05f6 -> Sent stage "Encoding video frames" (50%)
+2026/12/04 20:26:39 [STREAM] JobID=b730ee0a-2ac3-487b-bb05-3e87371b05f6 -> Sent stage "Remuxing audio and headers" (75%)
+2026/12/04 20:26:40 [STREAM] JobID=b730ee0a-2ac3-487b-bb05-3e87371b05f6 -> Sent stage "Process completed successfully" (100%)
+2026/12/04 20:26:40 [STREAM] Progress tracking finished for JobID=b730ee0a-2ac3-487b-bb05-3e87371b05f6
+2026/12/04 20:26:40 [INTERCEPTOR] Stream call Method=/media.MediaService/TrackProgress Client=127.0.0.1:42750 Auth=SUCCESS Status=OK Duration=2.800887764s
+2026/12/04 20:26:40 [INTERCEPTOR] Unary call Method=/media.MediaService/GetJobStatus Client=127.0.0.1:42750 Auth=SUCCESS Status=OK Duration=6.185µs
+2026/12/04 20:26:40 [INTERCEPTOR] Unary call Method=/media.MediaService/GetJobStatus Client=127.0.0.1:42750 Auth=SUCCESS Status=NotFound Duration=18.382µs
+2026/12/04 20:26:40 [SERVER] Shutting down gracefully...
