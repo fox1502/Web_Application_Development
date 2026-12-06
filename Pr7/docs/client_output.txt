@@ -1,0 +1,28 @@
+=== Media Processing Service CLI Client ===
+
+[Step 1] Attempting RPC call WITHOUT authentication metadata...
+[ERROR] Server responded with gRPC error: rpc error: code = Unauthenticated desc = Invalid or missing API key
+[INFO] Authentication enforcement verified successfully.
+
+[INFO] Call with an INCORRECT key was rejected as well (Unauthenticated).
+
+[Step 2] Sending SubmitJob request with valid metadata (x-api-key: secret-media-token)...
+[SUCCESS] Job created successfully:
+  - Job ID:       b730ee0a-2ac3-487b-bb05-3e87371b05f6
+  - Initial State: QUEUED
+  - Submitted At:  2026-12-04 20:26:37
+
+[Step 3] Subscribing to Server Streaming: TrackProgress...
+  [25%] Demuxing input stream...
+  [50%] Encoding video frames...
+  [75%] Remuxing audio and headers...
+  [100%] Process completed successfully!
+
+[Step 4] Checking final job status via GetJobStatus RPC...
+  - Current Status: COMPLETED
+  - Progress:       100%
+  - Completed At:   2026-12-04 20:26:40
+
+[INFO] Unknown job_id correctly returns codes.NotFound.
+
+=== Processing pipeline finished successfully ===
