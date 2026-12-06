@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тестовий клієнт Socket.IO</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 0 10px; background: #f5f5f5; }
+    h1 { text-align: center; }
+    section { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; }
+    h2 { margin-top: 0; font-size: 18px; }
+    input { padding: 6px; width: 250px; }
+    button { padding: 6px 12px; cursor: pointer; }
+    ul { list-style: none; padding: 0; margin: 10px 0 0 0; max-height: 180px; overflow-y: auto; }
+    li { padding: 4px 6px; border-bottom: 1px solid #eee; font-size: 14px; }
+    #status { font-weight: bold; }
+    .ok { color: green; }
+    .bad { color: red; }
+  </style>
+</head>
+<body>
+  <h1>Практична робота №10</h1>
+  <p>Статус з'єднання: <span id="status" class="bad">відключено</span> | ID сокета: <span id="socketId">-</span></p>
+
+  <!-- Рівень 1: ping та broadcast -->
+  <section>
+    <h2>1. Широкомовні повідомлення (broadcast)</h2>
+    <input type="text" id="messageInput" placeholder="Введіть повідомлення">
+    <button id="sendBtn">Відправити всім</button>
+    <button id="pingBtn">Ping</button>
+    <ul id="messages"></ul>
+  </section>
+
+  <!-- Рівень 2: кімнати -->
+  <section>
+    <h2>2. Кімнати (Rooms)</h2>
+    <input type="text" id="roomInput" placeholder="Наприклад, order_101" value="order_101">
+    <button id="joinBtn">Приєднатись</button>
+    <button id="leaveBtn">Вийти</button>
+    <ul id="roomEvents"></ul>
+  </section>
+
+  <!-- Рівень 2: SSE -->
+  <section>
+    <h2>3. Server-Sent Events (оновлення кожні 5 с)</h2>
+    <button id="sseStartBtn">Підключитись до SSE</button>
+    <button id="sseStopBtn">Відключитись</button>
+    <ul id="sseEvents"></ul>
+  </section>
+
+  <!-- Бібліотеку клієнта Socket.IO віддає сам сервер -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io('http://localhost:3000');
+
+    const statusEl = document.getElementById('status');
+    const socketIdEl = document.getElementById('socketId');
+    const messagesEl = document.getElementById('messages');
+    const roomEventsEl = document.getElementById('roomEvents');
+    const sseEventsEl = document.getElementById('sseEvents');
+
+    // Додає рядок на початок списку
+    function addItem(list, text) {
+      const li = document.createElement('li');
+      li.textContent = new Date().toLocaleTimeString() + ' - ' + text;
+      list.prepend(li);
+    }
+
+    // ---- Підключення ----
+    socket.on('connect', () => {
+      statusEl.textContent = 'підключено';
+      statusEl.className = 'ok';
+      socketIdEl.textContent = socket.id;
+    });
+
+    socket.on('disconnect', () => {
+      statusEl.textContent = 'відключено';
+      statusEl.className = 'bad';
+    });
+
+    // ---- Рівень 1 ----
+    document.getElementById('sendBtn').onclick = () => {
+      const input = document.getElementById('messageInput');
+      if (!input.value.trim()) return;
+      socket.emit('broadcastNotification', input.value);
+      input.value = '';
+    };
+
+    document.getElementById('pingBtn').onclick = () => {
+      socket.emit('ping', 'ping від клієнта');
+    };
+
+    socket.on('globalAlert', (data) => {
+      addItem(messagesEl, `[${data.sender}] ${data.message}`);
+    });
+
+    socket.on('pong', (data) => {
+      addItem(messagesEl, `pong! час сервера: ${data.timestamp}`);
+    });
+
+    // ---- Рівень 2: кімнати ----
+    document.getElementById('joinBtn').onclick = () => {
+      const roomId = document.getElementById('roomInput').value.trim();
+      socket.emit('joinRoom', { roomId });
+    };
+
+    document.getElementById('leaveBtn').onclick = () => {
+      const roomId = document.getElementById('roomInput').value.trim();
+      socket.emit('leaveRoom', { roomId });
+    };
+
+    socket.on('joined', (data) => {
+      addItem(roomEventsEl, data.status === 'success'
+        ? `Приєднано до кімнати ${data.roomId}`
+        : `Помилка: ${data.message}`);
+    });
+
+    socket.on('left', (data) => {
+      addItem(roomEventsEl, data.status === 'success'
+        ? `Вийшли з кімнати ${data.roomId}`
+        : `Помилка: ${data.message}`);
+    });
+
+    // Подія з варіанту 1 - orderStatusChanged
+    socket.on('orderStatusChanged', (data) => {
+      addItem(roomEventsEl, `Замовлення №${data.orderId} (${data.product}): новий статус - ${data.status}`);
+    });
+
+    // ---- Рівень 2: SSE ----
+    let eventSource = null;
+
+    document.getElementById('sseStartBtn').onclick = () => {
+      if (eventSource) return;
+      eventSource = new EventSource('http://localhost:3000/notifications/events/stream');
+      eventSource.onmessage = ({ data }) => {
+        const d = JSON.parse(data);
+        addItem(sseEventsEl, `статус: ${d.status}, підключень: ${d.activeConnections}, час сервера: ${d.serverTime}`);
+      };
+      eventSource.onerror = () => {
+        addItem(sseEventsEl, 'Помилка SSE-з\'єднання');
+      };
+      addItem(sseEventsEl, 'SSE підключено');
+    };
+
+    document.getElementById('sseStopBtn').onclick = () => {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+        addItem(sseEventsEl, 'SSE відключено');
+      }
+    };
+  </script>
+</body>
+</html>
