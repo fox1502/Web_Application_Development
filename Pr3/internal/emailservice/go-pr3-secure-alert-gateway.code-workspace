@@ -1,0 +1,23 @@
+{
+	"folders": [
+		{
+			"path": "../../../../../go-pr3-secure-alert-gateway"
+		},
+		{
+			"path": "../../certs"
+		},
+		{
+			"path": "../../client"
+		},
+		{
+			"path": "."
+		},
+		{
+			"path": "../../screenshots"
+		},
+		{
+			"path": "../../server"
+		}
+	],
+	"settings": {}
+}
