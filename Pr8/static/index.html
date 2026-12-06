@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HLS Player — media-pipeline</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #14161a; color: #e6e6e6; }
+    main { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    p.sub { margin: 0 0 16px; color: #9aa0a6; }
+    video { width: 100%; background: #000; border-radius: 8px; }
+    #stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: .9rem; color: #9aa0a6; }
+    #stats b { color: #e6e6e6; }
+    #log { background: #0d0f12; border-radius: 8px; padding: 12px; height: 220px; overflow: auto;
+           font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+    .err { color: #ff7b72; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>HLS-потік</h1>
+  <p class="sub">Джерело: <code>/hls/playlist.m3u8</code></p>
+
+  <video id="video" controls muted playsinline></video>
+
+  <div id="stats">
+    <span>Режим: <b id="mode">—</b></span>
+    <span>Сегментів завантажено: <b id="count">0</b></span>
+    <span>Останній сегмент: <b id="last">—</b></span>
+  </div>
+
+  <div id="log"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+<script>
+  const SRC = '/hls/playlist.m3u8';
+  const video = document.getElementById('video');
+  const logEl = document.getElementById('log');
+  let count = 0;
+
+  function log(text, cls) {
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = new Date().toLocaleTimeString() + '  ' + text;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  if (window.Hls && Hls.isSupported()) {
+    document.getElementById('mode').textContent = 'hls.js (MSE)';
+    const hls = new Hls();
+    hls.loadSource(SRC);
+    hls.attachMedia(video);
+
+    hls.on(Hls.Events.MANIFEST_PARSED, (_, data) =>
+      log('Маніфест розібрано, рівнів якості: ' + data.levels.length));
+
+    hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
+      count++;
+      const name = data.frag.relurl;
+      document.getElementById('count').textContent = count;
+      document.getElementById('last').textContent = name;
+      log('Завантажено сегмент ' + name + ' (' + data.frag.duration.toFixed(1) + ' с)');
+    });
+
+    hls.on(Hls.Events.ERROR, (_, data) =>
+      log('Помилка hls.js: ' + data.type + ' / ' + data.details, 'err'));
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    // Safari / iOS грають HLS нативно.
+    document.getElementById('mode').textContent = 'нативний HLS';
+    video.src = SRC;
+    log('Використано нативну підтримку HLS');
+  } else {
+    log('Цей браузер не підтримує HLS', 'err');
+  }
+</script>
+</body>
+</html>
