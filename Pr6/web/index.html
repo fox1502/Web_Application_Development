@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Real-Time Operations Gateway</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7785;
+      --accent: #2563eb; --ok: #16a34a; --bad: #dc2626; --border: #d9dee5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card h2 { font-size: 1.05rem; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); display: inline-block; }
+    .dot.on { background: var(--ok); }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .metric { background: var(--bg); border-radius: 8px; padding: 10px; text-align: center; }
+    .metric .v { font-size: 1.4rem; font-weight: 600; }
+    .metric .l { font-size: .75rem; color: var(--muted); }
+    .metric.time .v { font-size: 1rem; padding-top: 4px; }
+    canvas { width: 100%; height: 120px; background: var(--bg); border-radius: 8px; display: block; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input, button, select {
+      font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff;
+    }
+    input { flex: 1; min-width: 0; }
+    button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.secondary { background: #fff; color: var(--text); border-color: var(--border); }
+    #log {
+      height: 260px; overflow-y: auto; background: var(--bg); border-radius: 8px; padding: 8px;
+      font-family: ui-monospace, Consolas, monospace; font-size: .85rem;
+    }
+    #log div { padding: 2px 0; border-bottom: 1px dashed var(--border); word-break: break-word; }
+    #log .sys { color: var(--muted); }
+    #log .me { color: var(--accent); }
+    #log .err { color: var(--bad); }
+    .hint { font-size: .8rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Real-Time Operations Gateway</h1>
+
+  <div class="grid">
+    <!-- Панель телеметрії (SSE) -->
+    <section class="card">
+      <h2><span class="dot" id="sseDot"></span> Телеметрія сервера (SSE)</h2>
+      <div class="metrics">
+        <div class="metric"><div class="v" id="mGor">–</div><div class="l">горутин</div></div>
+        <div class="metric"><div class="v" id="mMem">–</div><div class="l">пам'ять, МБ</div></div>
+        <div class="metric time"><div class="v" id="mTime">–</div><div class="l">час сервера</div></div>
+      </div>
+      <canvas id="chart" width="600" height="120"></canvas>
+      <div class="hint">Графік: кількість горутин за останні 60 секунд.</div>
+    </section>
+
+    <!-- Пульт оперативного зв'язку (WebSocket) -->
+    <section class="card">
+      <h2><span class="dot" id="wsDot"></span> Пульт оперативного зв'язку (WebSocket)</h2>
+      <div class="row">
+        <select id="roomSelect">
+          <option value="general">general</option>
+          <option value="alerts">alerts</option>
+          <option value="custom">інша…</option>
+        </select>
+        <input id="roomCustom" placeholder="назва кімнати" hidden>
+        <button id="connectBtn">Підключитися</button>
+        <button id="disconnectBtn" class="secondary" disabled>Відключитися</button>
+      </div>
+      <div id="log"></div>
+      <form class="row" id="sendForm" style="margin-top:10px">
+        <input id="msgInput" placeholder="Повідомлення для кімнати…" autocomplete="off" disabled>
+        <button id="sendBtn" disabled>Надіслати</button>
+      </form>
+      <div class="hint">Відкрийте сторінку у двох вкладках: повідомлення отримують лише учасники тієї ж кімнати.</div>
+    </section>
+  </div>
+
+<script>
+  // ---------- SSE: панель телеметрії ----------
+  const sseDot = document.getElementById('sseDot');
+  const gorHistory = [];
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+
+  function drawChart() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    if (gorHistory.length < 2) return;
+    const max = Math.max(...gorHistory, 5) + 2;
+    const min = Math.max(0, Math.min(...gorHistory) - 2);
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    gorHistory.forEach((v, i) => {
+      const x = (i / 59) * w;
+      const y = h - ((v - min) / (max - min)) * (h - 16) - 8;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  const es = new EventSource('/api/v1/metrics/stream');
+  es.onopen = () => sseDot.classList.add('on');
+  es.onerror = () => sseDot.classList.remove('on'); // EventSource сам перепідключається
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    document.getElementById('mGor').textContent = m.goroutines;
+    document.getElementById('mMem').textContent = m.alloc_mb.toFixed(2);
+    document.getElementById('mTime').textContent = new Date(m.time).toLocaleTimeString('uk-UA');
+    gorHistory.push(m.goroutines);
+    if (gorHistory.length > 60) gorHistory.shift();
+    drawChart();
+  };
+
+  // ---------- WebSocket: пульт зв'язку ----------
+  const wsDot = document.getElementById('wsDot');
+  const logBox = document.getElementById('log');
+  const roomSelect = document.getElementById('roomSelect');
+  const roomCustom = document.getElementById('roomCustom');
+  const connectBtn = document.getElementById('connectBtn');
+  const disconnectBtn = document.getElementById('disconnectBtn');
+  const msgInput = document.getElementById('msgInput');
+  const sendBtn = document.getElementById('sendBtn');
+  let ws = null;
+
+  function addLog(text, cls) {
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = text; // textContent захищає від XSS у повідомленнях інших користувачів
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function setConnected(on) {
+    wsDot.classList.toggle('on', on);
+    connectBtn.disabled = on;
+    disconnectBtn.disabled = !on;
+    msgInput.disabled = !on;
+    sendBtn.disabled = !on;
+    roomSelect.disabled = on;
+    roomCustom.disabled = on;
+    if (on) msgInput.focus();
+  }
+
+  roomSelect.addEventListener('change', () => {
+    roomCustom.hidden = roomSelect.value !== 'custom';
+  });
+
+  connectBtn.addEventListener('click', () => {
+    const room = roomSelect.value === 'custom' ? roomCustom.value.trim() : roomSelect.value;
+    if (!room) { addLog('Вкажіть назву кімнати', 'err'); return; }
+
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/api/v1/ws?room=${encodeURIComponent(room)}`);
+
+    ws.onopen = () => { setConnected(true); addLog(`Підключено до кімнати [${room}]`, 'sys'); };
+    ws.onmessage = (e) => addLog(e.data);
+    ws.onerror = () => addLog('Помилка з\'єднання', 'err');
+    ws.onclose = () => { setConnected(false); addLog('З\'єднання закрито', 'sys'); ws = null; };
+  });
+
+  disconnectBtn.addEventListener('click', () => { if (ws) ws.close(); });
+
+  document.getElementById('sendForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = msgInput.value.trim();
+    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(text);
+    msgInput.value = '';
+  });
+</script>
+</body>
+</html>
